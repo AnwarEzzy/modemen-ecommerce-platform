@@ -9,22 +9,29 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore ModeMen.sln
+
       - name: Build
-        run: dotnet build --configuration Release --no-restore
+        run: dotnet build ModeMen.sln --configuration Release --no-restore
+
       - name: Test
-        run: dotnet test --configuration Release --no-build --verbosity normal
+        run: dotnet test ModeMen.sln --configuration Release --no-build
+
       - name: Publish
-        run: dotnet publish src/ECommerce.Web -c Release -o out
+        run: dotnet publish ModeMen.sln -c Release -o out
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ecommerce-web
+          name: ecommerce-build
           path: out
