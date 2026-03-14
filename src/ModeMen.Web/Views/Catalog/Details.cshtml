@@ -1,0 +1,270 @@
+@model ModeMen.Domain.Entities.Product
+@{
+    ViewData["Title"] = Model.Name;
+    var images = Model.Images?.OrderBy(i=>i.SortOrder)
+                             .Select(i => (i.Url.Replace("\\", "/").StartsWith("/") || i.Url.Replace("\\", "/").StartsWith("http")) ? i.Url.Replace("\\", "/") : "/" + i.Url.Replace("\\", "/"))
+                             .ToList() ?? new List<string>();
+    if (!images.Any()) images.Add("https://via.placeholder.com/800x1000?text=Produit");
+    var related = ViewBag.RelatedProducts as IEnumerable<ModeMen.Domain.Entities.Product>;
+}
+
+<div class="container py-5">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="mb-5">
+        <ol class="breadcrumb bg-transparent p-0 small text-uppercase ls-1">
+            <li class="breadcrumb-item"><a href="/" class="text-muted text-decoration-none">Accueil</a></li>
+            <li class="breadcrumb-item"><a href="/Catalog" class="text-muted text-decoration-none">Collection</a></li>
+            <li class="breadcrumb-item active text-dark" aria-current="page">@Model.Name</li>
+        </ol>
+    </nav>
+
+    <div class="row gx-5">
+        <!-- Sticky Image Gallery (Left) -->
+        <div class="col-lg-7 mb-5">
+            <div class="position-sticky" style="top: 2rem;">
+                <div class="row g-2">
+                    <!-- Main Image -->
+                    <div class="col-12 mb-2">
+                         <img id="mainImg" src="@images.First()" class="img-fluid w-100" style="min-height: 500px; object-fit: cover;" alt="@Model.Name">
+                    </div>
+                    <!-- Thumbnails Grid -->
+                    @if (images.Count > 1)
+                    {
+                        <div class="d-flex gap-2 overflow-auto pb-2">
+                             @for (int i=0;i<images.Count;i++)
+                            {
+                                <img src="@images[i]" 
+                                     class="cursor-pointer thumb opacity-75 hover-opacity-100 transition-opacity" 
+                                     onclick="changeImage(this.src, this)"
+                                     style="width: 80px; height: 100px; object-fit: cover; cursor: pointer; border: 1px solid transparent;"
+                                     alt="View @i">
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Product Info (Right) -->
+        <div class="col-lg-5">
+            <div class="ps-lg-4">
+                <div class="d-flex align-items-center mb-2">
+                     <span class="text-uppercase text-muted small ls-2 me-2">@Model.Brand?.Name</span>
+                     @if(Model.ProductType != null) { <span class="text-muted">•</span> <span class="text-uppercase text-muted small ls-2 ms-2">@Model.ProductType.Name</span> }
+                </div>
+                
+                <h1 class="display-5 fw-normal mb-3 text-dark">@Model.Name</h1>
+                <p class="h3 fw-light mb-4 text-dark">@Model.Price.ToString("C2")</p>
+
+                @if (!string.IsNullOrEmpty(Model.Description))
+                {
+                    <div class="text-muted mb-5 leading-relaxed small">
+                        @Model.Description
+                    </div>
+                }
+
+                @{
+                    var hasVariants = Model.Variants?.Any() == true;
+                    var totalStock = hasVariants ? Model.Variants.Sum(v => v.StockQuantity) : Model.StockQuantity;
+                    var isOutOfStock = totalStock <= 0;
+                }
+
+                @if (isOutOfStock)
+                {
+                    <div class="alert alert-warning border-0 bg-warning bg-opacity-10 text-warning mb-4 d-flex align-items-center" role="alert">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                        <div>
+                            <strong>Rupture de Stock</strong><br/>
+                            <span class="small">Ce produit est actuellement indisponible.</span>
+                        </div>
+                    </div>
+                    <button disabled class="btn btn-secondary w-100 py-3 text-uppercase ls-2 fw-bold rounded-0 mt-3 opacity-50" style="cursor: not-allowed;">
+                        Indisponible
+                    </button>
+                }
+                else
+                {
+                     <form method="post" asp-controller="Cart" asp-action="Add" class="mb-5">
+                        <input type="hidden" name="productId" value="@Model.Id" />
+
+                        @if (hasVariants)
+                        {
+                            var sizes = Model.Variants.Where(v => !string.IsNullOrEmpty(v.Size)).Select(v => v.Size).Distinct().OrderBy(s => s.Length).ThenBy(s => s).ToList(); 
+                            var colors = Model.Variants.Where(v => !string.IsNullOrEmpty(v.Color)).Select(v => v.Color).Distinct().OrderBy(c => c).ToList();
+
+                            <input type="hidden" name="variantId" id="selectedVariantId" value="" required />
+
+                            <!-- Size Selector -->
+                            @if (sizes.Any()) 
+                            {
+                                <div class="mb-4">
+                                    <label class="d-block text-uppercase small fw-bold text-dark mb-2">Taille</label>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach (var size in sizes)
+                                        {
+                                            <input type="radio" class="btn-check variant-selector" name="selectedSize" id="size-@size" value="@size" autocomplete="off">
+                                            <label class="btn btn-outline-dark rounded-0 px-3 py-2 text-uppercase" for="size-@size" style="min-width: 50px;">
+                                                @size
+                                            </label>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            <!-- Color Selector -->
+                            @if (colors.Any()) 
+                            {
+                                <div class="mb-4">
+                                    <label class="d-block text-uppercase small fw-bold text-dark mb-2">Couleur</label>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach (var color in colors)
+                                        {
+                                            <input type="radio" class="btn-check variant-selector" name="selectedColor" id="color-@color" value="@color" autocomplete="off">
+                                            <label class="btn btn-outline-dark rounded-0 px-3 py-2 text-uppercase" for="color-@color" style="min-width: 50px;">
+                                                @color
+                                                <!-- Optional: Show color swatch if it's a hex code -->
+                                                @if(color.StartsWith("#")) {
+                                                    <span class="d-inline-block border border-light ms-1 rounded-circle" style="width: 10px; height: 10px; background-color: @color;"></span>
+                                                }
+                                            </label>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            
+                            <div id="variant-error" class="text-danger small mb-3 d-none">Cette combinaison n'est pas disponible.</div>
+
+                            <!-- Initial Selection (Hidden JS Data) -->
+                            <script>
+                                var allVariants = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Variants.Select(v => new { id = v.Id, size = v.Size, color = v.Color, stock = v.StockQuantity, priceOverride = v.PriceOverride })));
+                            </script>
+                        }
+
+                        <button type="submit" class="btn btn-dark w-100 py-3 text-uppercase ls-2 fw-bold rounded-0 hover-scale transition-transform mt-3">
+                            Ajouter au Panier
+                        </button>
+                    </form>
+                }
+
+                <!-- Service Icons -->
+                <div class="border-top border-bottom py-4 mb-5">
+                    <div class="row text-center g-3">
+                        <div class="col-4 border-end">
+                            <div class="mb-2 text-muted"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div> <!-- Placeholder for Truck -->
+                            <small class="d-block text-uppercase small text-muted" style="font-size: 0.65rem;">Livraison Rapide</small>
+                        </div>
+                        <div class="col-4 border-end">
+                             <div class="mb-2 text-muted"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></div>
+                             <small class="d-block text-uppercase small text-muted" style="font-size: 0.65rem;">Retours Gratuits</small>
+                        </div>
+                        <div class="col-4">
+                            <div class="mb-2 text-muted"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg></div>
+                            <small class="d-block text-uppercase small text-muted" style="font-size: 0.65rem;">Paiement Sécurisé</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Related Products -->
+    @if(related != null && related.Any())
+    {
+        <div class="mt-5 pt-5 border-top">
+            <h3 class="text-center text-uppercase ls-2 h5 mb-5">Vous pourriez aussi aimer</h3>
+            <div class="row g-4 justify-content-center">
+                @foreach(var p in related)
+                {
+                    <div class="col-6 col-md-3">
+                         <div class="product-card-modern h-100 border-0">
+                            <div class="img-container bg-light rounded-0 mb-3 position-relative overflow-hidden" style="padding-top: 133%;">
+                                <a href="/Catalog/Details/@p.Id" class="d-block position-absolute top-0 start-0 w-100 h-100">
+                                    @{ 
+                                        var relatedImg = p.Images.FirstOrDefault()?.Url;
+                                        if (!string.IsNullOrEmpty(relatedImg)) 
+                                        {
+                                            relatedImg = relatedImg.Replace("\\", "/");
+                                            if (!relatedImg.StartsWith("/") && !relatedImg.StartsWith("http")) relatedImg = "/" + relatedImg;
+                                        }
+                                    }
+                                    <img src="@(relatedImg ?? "https://via.placeholder.com/600x800")" class="w-100 h-100 object-fit-cover transition-transform" alt="@p.Name">
+                                </a>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-uppercase text-muted small ls-1 mb-1" style="font-size: 0.65rem;">@p.Brand?.Name</div>
+                                <h4 class="h6 mb-2 fw-normal"><a href="/Catalog/Details/@p.Id" class="text-dark text-decoration-none">@p.Name</a></h4>
+                                <div class="fw-medium text-dark small">@p.Price.ToString("C0")</div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        function changeImage(src, el) {
+            document.getElementById('mainImg').src = src;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof allVariants === 'undefined') return;
+
+            const sizeInputs = document.querySelectorAll('input[name="selectedSize"]');
+            const colorInputs = document.querySelectorAll('input[name="selectedColor"]');
+            const hiddenInput = document.getElementById('selectedVariantId');
+            const errorMsg = document.getElementById('variant-error');
+            const addBtn = document.querySelector('button[type="submit"]');
+
+            function updateVariant() {
+                const selectedSize = document.querySelector('input[name="selectedSize"]:checked')?.value;
+                const selectedColor = document.querySelector('input[name="selectedColor"]:checked')?.value;
+
+                if (!selectedSize && !selectedColor) return;
+
+                // Find matching variant
+                // Note: If only Size exists (no colors), selectedColor will be undefined. Logic needs to handle this.
+                // Assuming if colors exist, one must be selected.
+                
+                const match = allVariants.find(v => 
+                    (!selectedSize || v.size === selectedSize) && 
+                    (!selectedColor || v.color === selectedColor)
+                );
+
+                if (match) {
+                    hiddenInput.value = match.id;
+                    errorMsg.classList.add('d-none');
+                    addBtn.disabled = false;
+                    addBtn.innerHTML = "Ajouter au Panier";
+                    addBtn.classList.remove('opacity-50');
+                    
+                    // Update price if needed
+                    /* if (match.priceOverride) { ... } */
+                } else {
+                    hiddenInput.value = "";
+                    // Only show error if both are selected (or 1 if the other doesn't exist)
+                    const sizeSelected = selectedSize || sizeInputs.length === 0;
+                    const colorSelected = selectedColor || colorInputs.length === 0;
+
+                    if (sizeSelected && colorSelected) {
+                        errorMsg.classList.remove('d-none');
+                        addBtn.disabled = true;
+                        addBtn.innerHTML = "Indisponible";
+                        addBtn.classList.add('opacity-50');
+                    }
+                }
+            }
+
+            sizeInputs.forEach(EL => EL.addEventListener('change', updateVariant));
+            colorInputs.forEach(EL => EL.addEventListener('change', updateVariant));
+            
+            // Auto-select first valid option if available
+            // updateVariant(); 
+        });
+    </script>
+}
+
+
+
